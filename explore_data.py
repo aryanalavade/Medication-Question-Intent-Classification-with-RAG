@@ -1,82 +1,132 @@
-from sklearn.model_selection import train_test_split
+
 from pathlib import Path
 
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
-dataset_path = (
-    Path(__file__).resolve().parent
+
+# Load the dataset
+project_dir = Path(__file__).resolve().parent
+
+file_path = (
+    project_dir
     / "data/raw/Medication_QA_MedInfo2019-master/MedInfo2019-QA-Medications.xlsx"
 )
 
-with pd.ExcelFile(dataset_path) as workbook:
-    for sheet_name in workbook.sheet_names:
-        preview = workbook.parse(sheet_name, nrows=3)
-        print(f"\nSheet: {sheet_name}")
-        print("Columns:", preview.columns.tolist())
-        
-df = pd.read_excel(
-    dataset_path,
-    sheet_name="DrugQA",
-    usecols=["Question", "Question Type"],
-)
+excel_file = pd.ExcelFile(file_path)
 
-questions = df["Question"].astype("string").str.strip().replace("", pd.NA)
-labels = df["Question Type"].astype("string").str.strip().replace("", pd.NA)
-usable = questions.notna() & labels.notna()
+print("Available sheets:", excel_file.sheet_names)
 
-print(f"\nTotal rows: {len(df)}")
-print(f"Missing questions: {questions.isna().sum()}")
-print(f"Missing question types: {labels.isna().sum()}")
-print(f"Rows with both fields: {usable.sum()}")
+df = pd.read_excel(file_path, sheet_name="DrugQA")
 
-print("\nQuestion type counts:")
-for label, count in labels[usable].value_counts().items():
-    print(f"{label!r}: {count}")
+print("\nDataset shape:", df.shape)
+print("\nColumns:", df.columns.tolist())
 
-# inspect examples and check for duplicates
-selected_types = ["Dose", "Usage", "Side effects", "Interaction"]
 
-selected = pd.DataFrame({"question": questions, "intent": labels})
-selected = selected.loc[usable & labels.isin(selected_types)].copy()
+# Clean and select relevant columns
+selected = df[["Question", "Question Type"]].copy()
 
-for intent in selected_types:
-    examples = selected.loc[selected["intent"].eq(intent), "question"]
-    print(f"\n{intent} ({len(examples)} rows)")
-    for question in examples.sample(n=3, random_state=42):
-        print(f"- {question}")
+selected = selected.dropna(subset=["Question", "Question Type"])
 
+selected["Question"] = selected["Question"].astype(str).str.strip()
+selected["intent"] = selected["Question Type"].astype(str).str.strip()
+
+selected = selected[
+    (selected["Question"] != "")
+    & (selected["intent"] != "")
+].copy()
+
+
+# Filter to the four intent classes
+intents = ["Dose", "Usage", "Side effects", "Interaction"]
+
+selected = selected[selected["intent"].isin(intents)].copy()
+
+print("\nSelected dataset shape:", selected.shape)
+print("\nIntent distribution:")
+print(selected["intent"].value_counts())
+
+
+# View example questions
+for intent in intents:
+    print(f"\n--- {intent} examples ---")
+    print(
+        selected.loc[selected["intent"] == intent, "Question"]
+        .sample(min(3, (selected["intent"] == intent).sum()), random_state=42)
+        .to_string(index=False)
+    )
+
+
+# Check for duplicate questions
 question_key = (
-    selected["question"]
+    selected["Question"]
     .str.lower()
     .str.replace(r"\s+", " ", regex=True)
+    .str.strip()
 )
 
-print(f"\nRepeated question rows beyond the first: {question_key.duplicated().sum()}")
 label_counts = selected.groupby(question_key)["intent"].nunique()
-print(f"Repeated questions with conflicting labels: {label_counts.gt(1).sum()}")
 
-# add a comparison key and remove the duplicates
+assert not label_counts.gt(1).any(), (
+    "Duplicate questions have conflicting intent labels."
+)
+
+print("\nDuplicate question rows:", question_key.duplicated().sum())
+
 unique_questions = (
     selected.assign(question_key=question_key)
     .drop_duplicates(subset="question_key")
+    .drop(columns="question_key")
+    .reset_index(drop=True)
 )
 
-# split the unique questions
+print("Dataset shape after deduplication:", unique_questions.shape)
+
+
+# Split into retrieval pool and test set
 retrieval_pool, test_set = train_test_split(
     unique_questions,
     test_size=0.20,
     random_state=42,
-    stratify=unique_questions["intent"],
+    stratify=unique_questions["intent"]
 )
 
-# check for overlap
-overlap = set(retrieval_pool["question_key"]) & set(test_set["question_key"])
-assert not overlap, "A question appears in both sets."
+retrieval_keys = (
+    retrieval_pool["Question"]
+    .str.lower()
+    .str.replace(r"\s+", " ", regex=True)
+    .str.strip()
+)
 
-# print resultsprint(f"\nRetrieval pool: {len(retrieval_pool)}")
-print(retrieval_pool["intent"].value_counts().to_string())
+test_keys = (
+    test_set["Question"]
+    .str.lower()
+    .str.replace(r"\s+", " ", regex=True)
+    .str.strip()
+)
 
-print(f"\nHeld-out test set: {len(test_set)}")
-print(test_set["intent"].value_counts().to_string())
+assert set(retrieval_keys).isdisjoint(set(test_keys)), (
+    "Question overlap detected between retrieval pool and test set."
+)
 
-print(f"\nOverlapping questions: {len(overlap)}")
+
+# Print split results
+print(f"\nRetrieval pool: {len(retrieval_pool)}")
+print(f"Held-out test set: {len(test_set)}")
+
+print("\nRetrieval pool intent distribution:")
+print(retrieval_pool["intent"].value_counts())
+
+print("\nTest set intent distribution:")
+print(test_set["intent"].value_counts())
+
+
+# Save processed datasets
+processed_dir = project_dir / "data/processed"
+processed_dir.mkdir(parents=True, exist_ok=True)
+
+retrieval_pool.to_csv(processed_dir / "retrieval_pool.csv", index=False)
+test_set.to_csv(processed_dir / "test_set.csv", index=False)
+
+print("\nProcessed datasets saved successfully.")
+print("Output directory:", processed_dir)
