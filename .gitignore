@@ -1,2 +1,7 @@
-/.venv/
-/data/raw/
+
+.venv/
+__pycache__/
+*.pyc
+chroma_db/
+data/raw/
+.DS_Store
