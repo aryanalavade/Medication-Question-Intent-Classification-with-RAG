@@ -1,25 +1,21 @@
 
-from sentence_transformers import SentenceTransformer, util
+import pandas as pd
+from sentence_transformers import SentenceTransformer
+
+# Load the retrieval dataset
+df = pd.read_csv("data/processed/retrieval_pool.csv")
 
 # Load the embedding model
 model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
-# Define example questions
-questions = [
-    "Can I take ibuprofen with aspirin?",
-    "Does aspirin interact with ibuprofen?",
-    "What dosage of ibuprofen should I take?"
-]
+# Extract medication questions
+questions = df["Question"].tolist()
 
 # Generate embeddings
-embeddings = model.encode(questions, convert_to_tensor=True)
+embeddings = model.encode(questions, show_progress_bar=True)
 
-# Calculate cosine similarity
-similarity_scores = util.cos_sim(embeddings, embeddings)
-
-# Display similarity scores
-for i in range(len(questions)):
-    for j in range(i + 1, len(questions)):
-        print(f"\nQuestion 1: {questions[i]}")
-        print(f"Question 2: {questions[j]}")
-        print(f"Cosine similarity: {similarity_scores[i][j].item():.4f}")
+# Display results
+print("Number of questions:", len(questions))
+print("Embedding dimensions:", embeddings.shape)
+print("First question:", questions[0])
+print("First embedding shape:", embeddings[0].shape)
