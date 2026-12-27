@@ -19,10 +19,10 @@ collection = client.get_collection("medication_questions")
 questions = test_df["Question"].tolist()
 embeddings = model.encode(questions).tolist()
 
-# Retrieve the five nearest training questions for each test question
+# Retrieve the nine nearest training questions
 results = collection.query(
     query_embeddings=embeddings,
-    n_results=5
+    n_results=9
 )
 
 # Predict intents using majority voting
@@ -36,6 +36,7 @@ for metadata_list in results["metadatas"]:
 # Evaluate predictions
 y_test = test_df["intent"]
 
+print("Number of neighbors:", 9)
 print("Test questions:", len(test_df))
 print("Test accuracy:", round(accuracy_score(y_test, predictions), 4))
 
