@@ -20,11 +20,13 @@ collection = client.get_collection("medication_questions")
 questions = test_df["Question"].tolist()
 embeddings = model.encode(questions).tolist()
 
-# Retrieve the five nearest training questions
+
+# Retrieve the nine nearest training questions
 results = collection.query(
     query_embeddings=embeddings,
-    n_results=5
+    n_results=9
 )
+
 
 # Predict intents using majority voting
 predictions = []
@@ -53,6 +55,7 @@ plt.show()
 
 
 
+
 # Inspect retrieved neighbors for incorrect predictions
 print("\nDetailed error analysis")
 
@@ -66,9 +69,9 @@ for i in range(len(test_df)):
         print("Actual intent:", actual_intent)
         print("Predicted intent:", predicted_intent)
 
-        print("\nFive nearest training questions:")
+        print("\nNine nearest training questions:")
 
-        for j in range(5):
+        for j in range(9):
             neighbor = results["documents"][i][j]
             neighbor_intent = results["metadatas"][i][j]["intent"]
             distance = results["distances"][i][j]
