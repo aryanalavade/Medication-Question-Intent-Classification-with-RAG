@@ -2,9 +2,10 @@
 import pandas as pd
 import chromadb
 from sentence_transformers import SentenceTransformer
-from collections import Counter
+from collections import Counter, defaultdict
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, f1_score, classification_report
 
 # Load the datasets
 train_df = pd.read_csv("data/processed/retrieval_pool.csv")
@@ -42,20 +43,42 @@ results = collection.query(
     n_results=9
 )
 
-# Predict KNN intents
+# Predict using distance-weighted KNN
 knn_predictions = []
+all_weighted_scores = []
 
-for metadata_list in results["metadatas"]:
-    intents = [metadata["intent"] for metadata in metadata_list]
-    prediction = Counter(intents).most_common(1)[0][0]
+for metadata_list, distance_list in zip(
+    results["metadatas"],
+    results["distances"]
+):
+    intents = [
+        metadata["intent"]
+        for metadata in metadata_list
+    ]
+
+    # Calculate inverse-distance-weighted scores
+    intent_weights = defaultdict(float)
+
+    for intent, distance in zip(intents, distance_list):
+        weight = 1 / (distance + 1e-6)
+        intent_weights[intent] += weight
+
+    # Predict the intent with the highest weighted score
+    prediction = max(
+        intent_weights,
+        key=intent_weights.get
+    )
+
     knn_predictions.append(prediction)
+    all_weighted_scores.append(dict(intent_weights))
 
 # Compare model predictions
 comparison = pd.DataFrame({
     "Question": X_test,
     "Actual": y_test,
     "TFIDF_Prediction": tfidf_predictions,
-    "KNN_Prediction": knn_predictions
+    "KNN_Prediction": knn_predictions,
+    "Weighted_Scores": all_weighted_scores
 })
 
 comparison["TFIDF_Correct"] = (
@@ -65,6 +88,29 @@ comparison["TFIDF_Correct"] = (
 comparison["KNN_Correct"] = (
     comparison["Actual"] == comparison["KNN_Prediction"]
 )
+
+
+# Evaluate both classifiers
+print("\nClassification performance")
+print("-" * 50)
+
+for name, predictions in [
+    ("TF-IDF", tfidf_predictions),
+    ("Weighted KNN", knn_predictions)
+]:
+    print(f"\n{name}")
+    print("Accuracy:", round(
+        accuracy_score(y_test, predictions), 4
+    ))
+    print("Macro F1:", round(
+        f1_score(y_test, predictions, average="macro"), 4
+    ))
+
+    print(classification_report(
+        y_test,
+        predictions,
+        zero_division=0
+    ))
 
 # Summarize model agreement
 print("\nModel comparison")
@@ -115,4 +161,5 @@ for _, row in disagreements.iterrows():
     print("\nQuestion:", row["Question"])
     print("Actual:", row["Actual"])
     print("TF-IDF:", row["TFIDF_Prediction"])
-    print("KNN:", row["KNN_Prediction"])
+    print("Weighted KNN:", row["KNN_Prediction"])
+    print("Weighted scores:", row["Weighted_Scores"])
