@@ -9,6 +9,7 @@ df = pd.read_csv("data/processed/retrieval_pool.csv")
 # Handle missing source metadata
 df["Section Title"] = df["Section Title"].fillna("")
 df["URL"] = df["URL"].fillna("")
+df["Focus (Drug)"] = df["Focus (Drug)"].fillna("").astype(str)
 
 # Load the embedding model
 model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
@@ -34,6 +35,7 @@ collection.upsert(
     metadatas=[
         {
             "intent": str(row["intent"]),
+            "focus_drug": str(row["Focus (Drug)"]),
             "answer": str(row["Answer"]),
             "section_title": str(row["Section Title"]),
             "url": str(row["URL"])

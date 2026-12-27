@@ -25,9 +25,18 @@ print("\nColumns:", df.columns.tolist())
 
 # Clean and select relevant columns
 
+
 selected = df[
-    ["Question", "Question Type", "Answer", "Section Title", "URL"]
+    [
+        "Question",
+        "Focus (Drug)",
+        "Question Type",
+        "Answer",
+        "Section Title",
+        "URL"
+    ]
 ].copy()
+
 
 
 selected = selected.dropna(subset=["Question", "Question Type"])
