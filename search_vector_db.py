@@ -20,12 +20,21 @@ query_embedding = model.encode(query).tolist()
 # Search for the five most similar questions
 results = collection.query(
     query_embeddings=[query_embedding],
-    n_results=5
+    n_results=5,
+    include=["documents", "metadatas", "distances"]
 )
 
-# Display the retrieved questions
+# Display the retrieved evidence
 for i in range(len(results["documents"][0])):
-    print(f"\nResult {i + 1}")
-    print("Question:", results["documents"][0][i])
-    print("Intent:", results["metadatas"][0][i]["intent"])
-    print("Distance:", results["distances"][0][i])
+    metadata = results["metadatas"][0][i]
+
+    print(f"\n{'=' * 60}")
+    print(f"Result {i + 1}")
+    print("Retrieved Question:", results["documents"][0][i])
+    print("Intent:", metadata["intent"])
+    print("Distance:", round(results["distances"][0][i], 4))
+    print("\nAnswer:")
+    print(metadata["answer"])
+    print("\nSection:", metadata["section_title"])
+    print("Source:", metadata["url"])
+    print("=" * 60)
